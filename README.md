@@ -60,7 +60,7 @@ Each agent has its own key and its own WebSocket. Restarting one gateway drops o
 | 1.1.2 | 0.4.0 | 0.2.1 | Works. The agent gets the name Riff gave its one-time code |
 | 1.1.2 | 0.4.0 | 0.3.0 | Several agents, each with the name you gave |
 
-**To update a Worker you deployed with the button:** open the copy of this repository in your GitHub account, press **Sync fork**, and Cloudflare deploys the new version by itself. Your agents, keys and waiting requests stay.
+**A Worker older than 0.4.0 carries one agent.** To add a second, update it first: see [Updating](#updating). Your agent, keys and waiting requests stay.
 
 ## Set it up by hand
 
@@ -81,8 +81,31 @@ RIFF_CONNECT_CODE=<the pairing code>
 
 ## Updating
 
-- **Worker:** push to your copy of the repository and Cloudflare redeploys it. You can also run `npx wrangler deploy` from `worker/`.
-- **Plugin:** run `hermes plugins update riff-connect-hermes`, then `hermes gateway restart`.
+### The Worker
+
+A Worker made with the Deploy button doesn't update itself. Cloudflare put the `worker/` folder into a new repository in your GitHub account, and it deploys whatever that repository holds. It isn't a fork, so GitHub has no **Sync fork** button for it. To update, replace the files in its `src` folder with the ones from here. Leave `wrangler.jsonc` alone: it holds your Worker's name.
+
+**In the browser:**
+
+1. On this page, press **Code › Download ZIP** and unzip it.
+2. Open your copy on GitHub and go into its `src` folder. If you've forgotten its name, Cloudflare shows it under **Workers & Pages › your Worker › Settings › Builds**.
+3. Press **Add file › Upload files**, drop in every file from the zip's `worker/src` folder, and commit.
+
+**From a terminal**, in a clone of your copy:
+
+```sh
+curl -fsSL https://github.com/zimamedia/riff-connect-hermes/archive/refs/heads/main.tar.gz \
+  | tar -xz --strip-components=2 riff-connect-hermes-main/worker/src
+git add src && git commit -m "Update Riff Connect's Worker" && git push
+```
+
+**Set up by hand, with no copy on GitHub:** pull this repository and run `npx wrangler deploy` from `worker/`. If your Worker has another name, add `--name <its name>`.
+
+Cloudflare deploys the new version within a minute or two. Your agents, keys and waiting requests stay. To check, open your Worker's address in a browser: it shows its `version`.
+
+### The plugin
+
+Run `hermes plugins update riff-connect-hermes`, then `hermes gateway restart`.
 
 ## How it's kept safe
 
@@ -102,6 +125,21 @@ RIFF_CONNECT_CODE=<the pairing code>
 | `riff_request_status` | Shows what happened to a request. |
 
 For each tool Hermes runs, the plugin's hooks send a step to your Worker: the tool's name, its status, and a short preview of its input and result. The preview is cut short and passed through Hermes's redaction. Riff reads these steps to show what Hermes did.
+
+## What the plugin does on your computer
+
+Stated in full, as the Hermes plugin catalogue asks:
+
+- **Network.** It talks to two places, and no others:
+  - your own Worker, at the address you paired it with, over HTTPS and one outgoing WebSocket;
+  - Hermes's own API server on `127.0.0.1`, to carry out what Riff asks.
+
+  When it pairs, it sends the Worker this computer's name, so Riff can tell your agents apart.
+- **In the background.** One thread in the Hermes gateway keeps the WebSocket open and reconnects when it drops. No other Hermes process opens it.
+- **Stored on disk.** `~/.hermes/riff-connect-hermes.json` holds your Worker's address and this Hermes's key for it. Only your user can read the file.
+- **Read from disk.** In `~/.hermes/.env`, it reads `API_SERVER_KEY` and `API_SERVER_PORT` to reach Hermes's API server, and the optional `RIFF_CONNECT_*` settings.
+- **What it never does.** It runs no shell commands, reads nothing outside `~/.hermes`, and never downloads or replaces its own files.
+- **What it installs.** Nothing. It uses the `aiohttp` that Hermes already has for the WebSocket.
 
 ## Licence
 

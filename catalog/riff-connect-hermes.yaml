@@ -1,0 +1,26 @@
+# DRAFT for NousResearch/hermes-agent: plugin-catalog/riff-connect-hermes.yaml.
+# The fields are the catalogue's own (its README, read 2026-11-28). Before the pull request
+# (catalog/CHECKLIST.md): put the full 40-character commit of the v0.3.0 tag in sha, and add
+# requires_hermes with the oldest Hermes release this was tested on, for example ">=0.25".
+name: riff-connect-hermes
+repo: https://github.com/zimamedia/riff-connect-hermes
+sha: "0000000000000000000000000000000000000000"
+subdir: ""
+description: Connects Hermes to Riff, the browser extension, through a small Worker on your own Cloudflare account, with no tunnel and no open port.
+maintainer: zimamedia
+tier: community
+category: platform
+docs_url: https://github.com/zimamedia/riff-connect-hermes#readme
+version: "0.3.0"
+title: Riff Connect
+capabilities:
+  provides_tools:
+    - riff_connect_pair
+    - riff_list_riffs
+    - riff_request_card
+    - riff_request_status
+  provides_hooks:
+    - pre_tool_call
+    - post_tool_call
+  provides_middleware: []
+  requires_env: []

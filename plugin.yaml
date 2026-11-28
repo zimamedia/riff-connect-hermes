@@ -13,5 +13,5 @@ provides_hooks:
   - pre_tool_call
   - post_tool_call
 # No required settings: riff_connect_pair saves the Worker's address and this Hermes's key
-# (Riff › Models shows the message to paste into Hermes). RIFF_CONNECT_URL and
+# (Riff › Fleet shows the message to paste into Hermes). RIFF_CONNECT_URL and
 # RIFF_CONNECT_CODE in ~/.hermes/.env still work for a manual setup.
