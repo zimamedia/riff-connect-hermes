@@ -1,6 +1,6 @@
 # Setting up Riff Connect for Hermes (for an agent)
 
-Read `README.md` first. The usual setup is driven from Riff, under **Home › Models › Add › Hermes agent, through Riff Connect**, and the user doesn't need you for it. Use these notes when the user asks you to help.
+Read `README.md` first. The usual setup is driven from Riff, under **Home › Fleet › Agents › Add an agent** (in Riff 1.1.1: **Home › Models › Add › Hermes agent, through Riff Connect**), and the user doesn't need you for it. Use these notes when the user asks you to help.
 
 ## If the user pastes a message from Riff
 

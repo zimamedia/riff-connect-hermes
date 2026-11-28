@@ -5,11 +5,11 @@ Thanks for helping. This repository has two parts. Both are small and have no bu
 | Part | Where | Language | Tests |
 | --- | --- | --- | --- |
 | The Cloudflare Worker | `worker/` | JavaScript (ES modules) | `cd worker && npm install && npm test` |
-| The Hermes plugin | root (`__init__.py`, `plugin.yaml`, `skills/`) | Python 3.10+, standard library plus `aiohttp` | `python3 -m py_compile __init__.py` |
+| The Hermes plugin | root (`__init__.py`, `plugin.yaml`, `skills/`) | Python 3.10+, standard library plus `aiohttp` | `python3 -m py_compile __init__.py && python3 tests/plugin_test.py` |
 
 ## Before you open a pull request
 
-1. Run the Worker tests. They must pass.
+1. Run the Worker tests and the plugin test. They must pass.
 2. If you change the protocol between the Worker and the plugin (frames, paths, pairing), change both sides in the same pull request. Raise `VERSION` in `worker/src/core.js` and in `__init__.py` (also `version` in `plugin.yaml`).
 3. Keep `worker/` self-contained. The Deploy to Cloudflare button deploys that folder on its own.
 4. Never commit `.dev.vars`, `.env`, a pairing code or a key.
