@@ -11,6 +11,9 @@
 //   plugin → Worker   { t: 'head', id, status, headers }   { t: 'data', id, chunk }   { t: 'end', id }
 //                     { t: 'error', id, message }   { t: 'hello', v, … }   { t: 'step', … }
 //
+// 0.4: several agents. socket(agent) is that agent's plugin; a request remembers which agent it
+// went to, so one agent's socket closing ends only its own requests.
+//
 // No Cloudflare imports: the tests run it under plain Node with a stand-in socket.
 
 const MAX_BODY = 2 * 1024 * 1024;
@@ -22,9 +25,9 @@ export const ALLOWED = [/^\/v1\//, /^\/api\/sessions(\/|$|\?)/, /^\/health$/];
 
 const json = (status, error, extra = {}) => new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra } });
 
-// socket(): the plugin's open socket, or null.  onFrame(frame): frames the relay doesn't handle itself (hello, step).
+// socket(agent): that agent's open socket, or null.  onFrame(frame, agent): frames the relay doesn't handle itself (hello, step).
 export function createRelay({ socket, onFrame = () => {} } = {}) {
-  const pending = new Map(); // id → { resolveHead, writer, enc, headed }
+  const pending = new Map(); // id → { resolveHead, writer, enc, headed, agent }
   let n = 0;
   const newId = () => `q${Date.now().toString(36)}${(++n).toString(36)}`;
   const send = (ws, frame) => {
@@ -41,17 +44,17 @@ export function createRelay({ socket, onFrame = () => {} } = {}) {
     if (!p) return;
     pending.delete(id);
     if (tell) {
-      const ws = socket();
+      const ws = socket(p.agent);
       if (ws) send(ws, { t: 'cancel', id });
     }
     if (!p.headed) p.resolveHead({ status: 499 });
     p.writer.abort?.('cancelled').catch?.(() => {});
   }
 
-  // Riff's request to /hermes/<path>. cors: headers to add for an extension page.
-  async function forward(request, path, cors = {}) {
+  // Riff's request to /hermes/<path> or /a/<agent>/<path>. cors: headers to add for an extension page.
+  async function forward(request, path, cors = {}, agent = null) {
     if (!ALLOWED.some((re) => re.test(path))) return json(403, 'Riff can only reach the agent’s run and session API through this connector.', cors);
-    const ws = socket();
+    const ws = socket(agent);
     if (!ws) return json(503, 'Hermes isn’t connected to this Worker. On the Hermes computer: is the riff-connect-hermes plugin enabled, and is the Hermes gateway running?', cors);
     const method = request.method;
     let body = null;
@@ -69,7 +72,7 @@ export function createRelay({ socket, onFrame = () => {} } = {}) {
     const writer = writable.getWriter();
     let resolveHead;
     const head = new Promise((r) => (resolveHead = r));
-    pending.set(id, { resolveHead, writer, enc: new TextEncoder(), headed: false });
+    pending.set(id, { resolveHead, writer, enc: new TextEncoder(), headed: false, agent });
     if (!send(ws, { t: 'req', id, method, path, headers, body })) {
       pending.delete(id);
       return json(503, 'Hermes’s connection to this Worker just dropped. Try again in a moment.', cors);
@@ -92,8 +95,8 @@ export function createRelay({ socket, onFrame = () => {} } = {}) {
     return new Response(readable, { status: h.status, headers: out });
   }
 
-  // A frame from the plugin.
-  function onMessage(raw) {
+  // A frame from the plugin (agent: whose socket it came on).
+  function onMessage(raw, agent = null) {
     let f;
     try {
       f = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw));
@@ -115,17 +118,18 @@ export function createRelay({ socket, onFrame = () => {} } = {}) {
       pending.delete(f.id);
       if (!p.headed) p.resolveHead({ error: `Hermes couldn’t be reached on its own computer: ${String(f.message || 'unknown error').slice(0, 300)}` });
       else p.writer.abort?.('error').catch?.(() => {});
-    } else if (!['head', 'data', 'end', 'error'].includes(f.t)) onFrame(f);
+    } else if (!['head', 'data', 'end', 'error'].includes(f.t)) onFrame(f, agent);
   }
 
-  // The plugin's socket closed: every request still waiting ends.
-  function onClose() {
+  // A plugin's socket closed: every request still waiting on it ends (agent null: every request).
+  function onClose(agent = null) {
     for (const [id, p] of pending) {
+      if (agent != null && p.agent != null && p.agent !== agent) continue;
       pending.delete(id);
       if (!p.headed) p.resolveHead({ error: 'Hermes’s connection to this Worker closed before it answered.' });
       else p.writer.abort?.('closed').catch?.(() => {});
     }
   }
 
-  return { forward, onMessage, onClose, cancel, connected: () => !!socket(), pendingCount: () => pending.size };
+  return { forward, onMessage, onClose, cancel, connected: (agent = null) => !!socket(agent), pendingCount: () => pending.size };
 }

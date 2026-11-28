@@ -33,7 +33,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 START_DELAY = float(os.environ.get("RIFF_CONNECT_START_DELAY") or 8)
 log = logging.getLogger("riff-connect-hermes")
 HOME = Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
@@ -150,9 +150,10 @@ class NotSetUp(RuntimeError):
     pass
 
 
-def _save(url, key):
+def _save(url, key, agent=None, name=None):
+    # 0.3.0: also the agent this Hermes paired as, and the name Riff gave it (one connector, several agents).
     STATE.parent.mkdir(parents=True, exist_ok=True)
-    STATE.write_text(json.dumps({"key": key, "url": url, "at": int(time.time())}))
+    STATE.write_text(json.dumps({"key": key, "url": url, "agent": agent, "name": name, "at": int(time.time())}))
     try:
         os.chmod(STATE, 0o600)
     except OSError:
@@ -162,10 +163,11 @@ def _save(url, key):
 def _pair():
     code = _env("RIFF_CONNECT_CODE")
     if not _url() or not code:
-        raise NotSetUp("Not connected to Riff yet. In Riff › Models, add \"Hermes agent, through Riff Connect\" and paste the message it gives you into Hermes.")
+        raise NotSetUp("Not connected to Riff yet. In Riff, open Fleet (Models in Riff 1.1.1), add an agent through Riff Connect, and paste the message it gives you into Hermes.")
     if code == _bad_code["code"]:
         raise PairingRefused("The Worker refused RIFF_CONNECT_CODE. Put the Worker's pairing code in ~/.hermes/.env, then run: hermes gateway restart")
-    status, j = _http("POST", _url() + "/pair/hermes", {"code": code, "name": socket.gethostname()[:60]})
+    wanted = _env("RIFF_CONNECT_NAME")[:60]
+    status, j = _http("POST", _url() + "/pair/hermes", {"code": code, "name": socket.gethostname()[:60], **({"agent": wanted} if wanted else {})})
     if status == 403:
         _bad_code["code"] = code
         raise PairingRefused("The Worker refused RIFF_CONNECT_CODE (not its pairing code). Put the right one in ~/.hermes/.env, then run: hermes gateway restart")
@@ -173,8 +175,8 @@ def _pair():
         raise PairingRefused("The Worker is locked after too many wrong codes. It opens again within 15 minutes.")
     if status != 200 or not (j or {}).get("hermesKey"):
         raise RuntimeError("Pairing with %s failed (%s): %s" % (_url(), status, (j or {}).get("error", "")))
-    _save(_url(), j["hermesKey"])
-    log.info("riff-connect-hermes: paired with %s", _url())
+    _save(_url(), j["hermesKey"], j.get("agent"), j.get("name"))
+    log.info("riff-connect-hermes: paired with %s as %s", _url(), j.get("agent") or "its first agent")
     return j["hermesKey"]
 
 
@@ -189,30 +191,36 @@ def _key(fresh=False):
 
 
 def _connect_pair(args, **kwargs):
-    """riff_connect_pair: the Worker's address and a one-time code from Riff › Models."""
+    """riff_connect_pair: the Worker's address, a one-time code from Riff › Fleet, and (0.3.0) the
+    name Riff gave this agent."""
     try:
         raw = str((args or {}).get("address") or "").strip().rstrip("/")
         code = str((args or {}).get("code") or "").strip()
+        wanted = str((args or {}).get("name") or "").strip()[:60]
         if not raw or not code:
-            return json.dumps({"error": "Give both: the address (https://….workers.dev) and the one-time code from Riff › Models."})
+            return json.dumps({"error": "Give both: the address (https://….workers.dev) and the one-time code from Riff › Fleet."})
         url = raw if raw.startswith(("https://", "http://")) else "https://" + raw
         if not url.startswith("https://") and not url.startswith(("http://127.0.0.1", "http://localhost")):
             return json.dumps({"error": "The address must start with https://"})
-        status, j = _http("POST", url + "/pair/hermes", {"code": code, "name": socket.gethostname()[:60]})
+        status, j = _http("POST", url + "/pair/hermes", {"code": code, "name": socket.gethostname()[:60], **({"agent": wanted} if wanted else {})})
         if status != 200 or not (j or {}).get("hermesKey"):
             why = str((j or {}).get("error") or "unknown error").rstrip(".")
-            hint = " The code works once, for 15 minutes: ask Riff for a new one (Models › your Riff Connect agent › New code)." if status == 403 else ""
+            hint = " The code works once, for 15 minutes: ask Riff for a new one (Fleet › the agent › New code)." if status == 403 else ""
             return json.dumps({"error": "Riff Connect refused (%s): %s.%s" % (status, why, hint)})
+        agent, called = (j or {}).get("agent"), (j or {}).get("name") or wanted
         with _key_lock:
-            _save(url, j["hermesKey"])
+            _save(url, j["hermesKey"], agent, called)
         LINK.wake()
         # 0.2.1: say only what is true. Ask the Worker whether the gateway's link came up.
+        # 0.3.0: this agent's own link, when the Worker lists agents (0.4.0).
         for _ in range(15):
             time.sleep(2)
             try:
                 st, info = _http("GET", url + "/?t=%d" % int(time.time() * 1000))
-                if st == 200 and ((info or {}).get("hermes") or {}).get("connected"):
-                    return json.dumps({"result": "Paired and connected: Riff can reach this Hermes through %s. Riff › Models shows Connected. Do not run any 'hermes gateway' command now; it isn't needed." % url})
+                mine = next((a for a in ((info or {}).get("agents") or []) if a.get("slug") == agent), None) if agent else None
+                up = mine.get("connected") if mine is not None else ((info or {}).get("hermes") or {}).get("connected")
+                if st == 200 and up:
+                    return json.dumps({"result": "Paired and connected%s: Riff can reach this Hermes through %s. Riff › Fleet shows it as connected. Do not run any 'hermes gateway' command now; it isn't needed." % ((" as \"%s\"" % called) if called else "", url)})
             except Exception:  # noqa: BLE001
                 pass
         return json.dumps({"result": "Paired with %s, but the Hermes gateway hasn't linked to it within 30 seconds. Ask the user to check that the gateway is running (hermes gateway status) and, if it is, to restart it once with: hermes gateway restart. Do not restart it yourself." % url})
@@ -249,6 +257,7 @@ SCHEMAS = [
         {
             "address": {"type": "string", "description": "The Riff Connect Worker's address, for example https://riff-connect-hermes.name.workers.dev"},
             "code": {"type": "string", "description": "The one-time code Riff showed, for example K7QM-3XRA"},
+            "name": {"type": "string", "description": "The name Riff gave this agent, for example Hermes (office). Optional: give it when the message from Riff has one."},
         },
         ["address", "code"],
     ),
@@ -264,7 +273,7 @@ SCHEMAS = [
 def _call_tool(name, args):
     """Calls the Worker's MCP door. Always returns a JSON string; never raises."""
     if not _url():
-        return json.dumps({"error": "This Hermes isn't connected to Riff yet. In Riff › Models, add \"Hermes agent, through Riff Connect\" and paste the message it gives you here."})
+        return json.dumps({"error": "This Hermes isn't connected to Riff yet. In Riff, open Fleet (Models in Riff 1.1.1), add an agent through Riff Connect, and paste the message it gives you here."})
     try:
         status, j = 0, None
         for attempt in (0, 1):
@@ -361,7 +370,8 @@ class Link:
                         log.info("riff-connect-hermes: connected to %s", _url())
                         self.connected, backoff = True, 1
                         self.out = asyncio.Queue()
-                        await ws.send_str(json.dumps({"t": "hello", "v": VERSION, "hermes": _hermes_version(), "host": socket.gethostname()[:60]}))
+                        saved = _saved()
+                        await ws.send_str(json.dumps({"t": "hello", "v": VERSION, "hermes": _hermes_version(), "host": socket.gethostname()[:60], "name": saved.get("name") or "", "agent": saved.get("agent") or ""}))
                         sender = asyncio.create_task(self._sender(ws))
                         pinger = asyncio.create_task(self._pinger(ws))
                         try:

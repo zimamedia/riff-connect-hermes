@@ -19,7 +19,7 @@ This repository holds two parts:
 
 ## Set it up from Riff (about two minutes)
 
-In Riff, open **Home › Models › Add** and choose **Hermes agent, through Riff Connect**. Riff walks you through these steps:
+In Riff, open **Home › Fleet › Add an agent** (in Riff 1.1.1: **Home › Models › Add**) and choose **Hermes agent, through Riff Connect**. Riff walks you through these steps:
 
 1. **Make and copy a code.** Riff makes the pairing code for you.
 2. **Deploy the Worker.**
@@ -40,6 +40,27 @@ In Riff, open **Home › Models › Add** and choose **Hermes agent, through Rif
 The one-time code works once, for 15 minutes. Your pairing code never has to leave the browser.
 
 Hermes's API server must be on, with `API_SERVER_ENABLED=true` in `~/.hermes/.env`. The plugin reaches it at `127.0.0.1:${API_SERVER_PORT:-8642}`, using `API_SERVER_KEY` when one is set.
+
+## Several agents on one connector (Worker 0.4.0, plugin 0.3.0)
+
+One Worker carries several Hermes agents: one at home, one at the office, one on a server. You deploy it once.
+
+1. In Riff, open **Fleet › Agents › Add an agent** and give it a name, such as *Hermes (office)*.
+2. On that computer, install the plugin (step 4 above), then paste the message Riff shows into Hermes. It holds the Worker's address, a one-time code made for that agent, and its name.
+3. Hermes pairs as that agent, and Fleet lists it under your connector.
+
+Each agent has its own key and its own WebSocket. Restarting one gateway drops only that agent. Riff reaches an agent at `/a/<agent>/…`; tool steps and card requests say which agent they came from. Removing an agent in Riff stops its key and closes its link.
+
+**Older pairs keep working.** The first agent is the Hermes you paired before 0.4.0, and the old addresses (`/v1/…`, `/hermes/<path>`) still go to it.
+
+| Riff | Worker | Plugin | Result |
+| --- | --- | --- | --- |
+| 1.1.1 | 0.4.0 | either | Works as before, with the first agent |
+| 1.1.2 | 0.3.0 | either | One agent. Riff says the Worker needs an update before a second |
+| 1.1.2 | 0.4.0 | 0.2.1 | Works. The agent gets the name Riff gave its one-time code |
+| 1.1.2 | 0.4.0 | 0.3.0 | Several agents, each with the name you gave |
+
+**To update a Worker you deployed with the button:** open the copy of this repository in your GitHub account, press **Sync fork**, and Cloudflare deploys the new version by itself. Your agents, keys and waiting requests stay.
 
 ## Set it up by hand
 

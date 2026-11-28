@@ -6,7 +6,7 @@ Read `README.md` first. The usual setup is driven from Riff, under **Home › Mo
 
 The message gives an address (ending in `workers.dev`) and a one-time code, like `K7QM-3XRA`.
 
-1. Call `riff_connect_pair` with that address and code.
+1. Call `riff_connect_pair` with that address and code, and the name when the message has one.
 2. Tell the user what it answered.
 
 The code works once, for 15 minutes. If it's refused, ask the user to press **New code** in Riff.
@@ -31,7 +31,7 @@ npx wrangler deploy
 ```
 
 1. Set the pairing code as a secret with `npx wrangler secret put PAIRING_CODE`. Use the code the user made in Riff (**Make and copy a code**), or make one with `openssl rand -hex 16`. Don't write it to a file in this repository.
-2. Give the user the Worker's address and tell them where it goes: **Riff › Models**, in the connector form.
+2. Give the user the Worker's address and tell them where it goes: **Riff › Fleet** (Models in Riff 1.1.1), in the connector form.
 
 ## Rules
 
