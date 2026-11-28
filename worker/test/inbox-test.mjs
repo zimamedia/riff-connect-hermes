@@ -25,7 +25,7 @@ function fresh(env = { PAIRING_CODE: CODE }) {
 
 // ---------------------------------------------------------------- who it is, and pairing
 let { call, tool } = fresh();
-eq('says what it is, and nothing secret', (await call('/')).json, { name: 'riff-inbox', version: VERSION, protocol: PROTOCOL, paired: false, hermes: { connected: false, plugin: null, since: null } });
+eq('says what it is, and nothing secret', (await call('/')).json, { name: 'riff-inbox', version: VERSION, protocol: PROTOCOL, paired: false, hermes: { connected: false, plugin: null, since: null }, agents: [] });
 eq('no pairing code set', [(await fresh({}).call('/pair', { method: 'POST', body: { code: '' } })).status, (await fresh({ PAIRING_CODE: 'short' }).call('/pair', { method: 'POST', body: { code: 'short' } })).status], [503, 503]);
 eq('wrong code', (await call('/pair', { method: 'POST', body: { code: 'nope' } })).status, 403);
 eq('not JSON', (await call('/pair', { method: 'POST', raw: 'hello' })).status, 400);
